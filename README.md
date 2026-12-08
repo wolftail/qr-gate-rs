@@ -145,14 +145,15 @@ docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust
 推送 `v*` tag 会触发 [release workflow](.github/workflows/release.yml)：
 
 ```bash
-git tag v0.1.11
-git push origin v0.1.11
+git tag v0.1.12
+git push origin v0.1.12
 ```
 
 工作流会在以下 runner 上构建 release 二进制：
 
 - `ubuntu-22.04`：Linux x86_64
-- `macos-latest`：macOS（runner 架构）
+- `macos-latest`：macOS arm64（Apple Silicon）
+- `macos-15-intel`：macOS x86_64（Intel）
 
 每个产物是一个压缩包，包含：
 
