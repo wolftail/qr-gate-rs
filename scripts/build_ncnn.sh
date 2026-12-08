@@ -41,4 +41,4 @@ fi
 echo "NCNN ready:"
 echo "  export NCNN_DIR=\"$PREFIX\""
 echo "  export NCNN_INCLUDE_DIR=\"$PREFIX/include/ncnn\""
-echo "  cargo build --release --features ncnn"
+echo "  cargo build --release"

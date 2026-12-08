@@ -58,8 +58,6 @@ impl Engine {
             let model_dir = config.model_dir.clone();
             let threshold = config.threshold;
             let target_area = config.target_area;
-            let opencv_threads = config.opencv_threads;
-            let dnn_fp16 = config.dnn_fp16;
             let ncnn_threads = config.ncnn_threads;
             let handle = thread::Builder::new()
                 .name(format!("qr-detect-{index}"))
@@ -70,8 +68,6 @@ impl Engine {
                         &model_dir,
                         threshold,
                         target_area,
-                        opencv_threads,
-                        dnn_fp16,
                         ncnn_threads,
                     )
                 })
@@ -196,18 +192,9 @@ fn worker_loop(
     model_dir: &std::path::Path,
     threshold: f32,
     target_area: i32,
-    opencv_threads: i32,
-    dnn_fp16: bool,
     ncnn_threads: i32,
 ) {
-    let mut detector = match Detector::new(
-        model_dir,
-        threshold,
-        target_area,
-        opencv_threads,
-        dnn_fp16,
-        ncnn_threads,
-    ) {
+    let mut detector = match Detector::new(model_dir, threshold, target_area, ncnn_threads) {
         Ok(detector) => {
             let _ = ready.send(Ok(()));
             detector

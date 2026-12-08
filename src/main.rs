@@ -3,7 +3,6 @@ mod config;
 mod detector;
 mod engine;
 mod metrics;
-#[cfg(feature = "ncnn")]
 mod ncnn_backend;
 
 use std::fs::{self, OpenOptions};

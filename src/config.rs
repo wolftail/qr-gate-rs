@@ -17,8 +17,6 @@ pub struct Config {
     pub body_timeout: Duration,
     pub threshold: f32,
     pub target_area: i32,
-    pub opencv_threads: i32,
-    pub dnn_fp16: bool,
     pub ncnn_threads: i32,
     pub tile_default: bool,
     pub host: String,
@@ -41,8 +39,6 @@ struct FileConfig {
     body_timeout_s: Option<f64>,
     threshold: Option<f32>,
     target_area: Option<i32>,
-    opencv_threads: Option<i32>,
-    dnn_fp16: Option<bool>,
     ncnn_threads: Option<i32>,
     tile: Option<bool>,
     host: Option<String>,
@@ -101,8 +97,6 @@ impl Config {
             body_timeout: Duration::from_secs_f64(env_f64("QR_BODY_TIMEOUT_S", 15.0, 1.0, 300.0)?),
             threshold: env_f64("QR_THRESHOLD", 0.50, 0.01, 0.99)? as f32,
             target_area: env_usize("QR_TARGET_AREA", 160_000, 256, 1_000_000)? as i32,
-            opencv_threads: env_usize("QR_OPENCV_THREADS", 1, 0, 64)? as i32,
-            dnn_fp16: env_bool("QR_DNN_FP16", true)?,
             ncnn_threads: env_usize("QR_NCNN_THREADS", 1, 1, 64)? as i32,
             tile_default: env_bool("QR_TILE", false)?,
             host: env::var("QR_HOST").unwrap_or_else(|_| "0.0.0.0".to_string()),
@@ -151,12 +145,6 @@ impl Config {
         }
         if let Some(value) = file.target_area {
             self.target_area = value;
-        }
-        if let Some(value) = file.opencv_threads {
-            self.opencv_threads = value;
-        }
-        if let Some(value) = file.dnn_fp16 {
-            self.dnn_fp16 = value;
         }
         if let Some(value) = file.ncnn_threads {
             self.ncnn_threads = value;
@@ -216,12 +204,6 @@ impl Config {
             bail!(
                 "target_area must be in [256, 1000000], got {}",
                 self.target_area
-            );
-        }
-        if !(0..=64).contains(&self.opencv_threads) {
-            bail!(
-                "opencv_threads must be in [0, 64], got {}",
-                self.opencv_threads
             );
         }
         if !(1..=64).contains(&self.ncnn_threads) {

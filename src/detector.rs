@@ -2,14 +2,11 @@ use std::fmt;
 use std::path::Path;
 use std::time::Instant;
 
-use anyhow::{anyhow, Context, Result};
-use opencv::core::{Mat, Scalar, Size, ToInputArray, CV_32F};
-use opencv::dnn;
+use anyhow::{Context, Result};
+use opencv::core::{Mat, Scalar, ToInputArray};
 use opencv::imgcodecs;
-use opencv::imgproc;
 use opencv::prelude::*;
 
-#[cfg(feature = "ncnn")]
 use crate::ncnn_backend::NcnnDetector;
 
 const MAX_DECODED_PIXELS: u64 = 2_000_000;
@@ -17,11 +14,6 @@ const MIN_DECODED_SIDE: u64 = 300;
 const MIN_DECODED_PIXELS: u64 = 120_000;
 const MIN_DETECT_SIDE: i32 = 32;
 const MAX_IMAGE_PIXELS: u64 = 64_000_000;
-// OpenCV enum value; kept numeric so builds against OpenCV headers that
-// predate the named constant still compile.
-#[cfg(not(feature = "ncnn"))]
-const DNN_TARGET_CPU_FP16: i32 = 10;
-
 #[derive(Debug)]
 pub struct InvalidImage(pub String);
 
@@ -54,15 +46,8 @@ pub struct Detection {
     pub infer_ms: f64,
 }
 
-enum Backend {
-    #[allow(dead_code)]
-    OpenCv(dnn::Net),
-    #[cfg(feature = "ncnn")]
-    Ncnn(NcnnDetector),
-}
-
 pub struct Detector {
-    backend: Backend,
+    ncnn: NcnnDetector,
     threshold: f32,
     target_area: f64,
 }
@@ -72,61 +57,15 @@ impl Detector {
         model_dir: &Path,
         threshold: f32,
         target_area: i32,
-        opencv_threads: i32,
-        dnn_fp16: bool,
         ncnn_threads: i32,
     ) -> Result<Self> {
-        let prototxt = model_dir.join("detect.prototxt");
-        let caffemodel = model_dir.join("detect.caffemodel");
-        for path in [&prototxt, &caffemodel] {
-            if !path.is_file() {
-                return Err(anyhow!(
-                    "missing WeChat QR model file: {} (run scripts/download_models.sh)",
-                    path.display()
-                ));
-            }
-        }
-
-        // One request is already parallelised by the worker pool.  Letting
-        // OpenCV spawn its own threads on top of that causes oversubscription.
-        // 0 keeps OpenCV's default (useful only with a single worker).
-        if opencv_threads > 0 {
-            opencv::core::set_num_threads(opencv_threads)
-                .context("configure OpenCV thread count")?;
-        }
+        // OpenCV is still used for image decoding/resizing, not for inference.
+        // Keep its internal thread count at 1; workers provide the parallelism.
+        opencv::core::set_num_threads(1).context("configure OpenCV thread count")?;
         opencv::core::set_use_optimized(true)?;
 
-        #[cfg(feature = "ncnn")]
-        let backend = {
-            let _ = (dnn_fp16, prototxt, caffemodel);
-            Backend::Ncnn(NcnnDetector::new(model_dir, ncnn_threads)?)
-        };
-
-        #[cfg(not(feature = "ncnn"))]
-        let backend = {
-            let _ = ncnn_threads;
-            let mut net = dnn::read_net_from_caffe(
-                prototxt.to_string_lossy().as_ref(),
-                caffemodel.to_string_lossy().as_ref(),
-            )
-            .context("load WeChat detector Caffe model")?;
-            net.set_preferable_backend(dnn::DNN_BACKEND_OPENCV)?;
-            // FP16 is only supported by the ARM backend.  x86 / Rosetta builds
-            // stay on FP32; if the ARM build rejects the target, fall back too.
-            let want_fp16 = dnn_fp16 && cfg!(target_arch = "aarch64");
-            if want_fp16 {
-                if let Err(error) = net.set_preferable_target(DNN_TARGET_CPU_FP16) {
-                    tracing::warn!(%error, "CPU_FP16 target unavailable, falling back to CPU");
-                    net.set_preferable_target(dnn::DNN_TARGET_CPU)?;
-                }
-            } else {
-                net.set_preferable_target(dnn::DNN_TARGET_CPU)?;
-            }
-            Backend::OpenCv(net)
-        };
-
         let mut detector = Self {
-            backend,
+            ncnn: NcnnDetector::new(model_dir, ncnn_threads)?,
             threshold,
             target_area: f64::from(target_area),
         };
@@ -279,16 +218,8 @@ impl Detector {
         let detect_w = ((f64::from(width) * scale).round() as i32).max(8);
         let detect_h = ((f64::from(height) * scale).round() as i32).max(8);
 
-        let boxes = match &mut self.backend {
-            Backend::OpenCv(net) => {
-                detect_open_cv(net, gray, detect_w, detect_h, width, height, threshold)?
-            }
-            #[cfg(feature = "ncnn")]
-            Backend::Ncnn(ncnn) => {
-                ncnn.forward(gray, detect_w, detect_h, width, height, threshold)?
-            }
-        };
-        Ok(boxes)
+        self.ncnn
+            .forward(gray, detect_w, detect_h, width, height, threshold)
     }
 
     fn detect_tiles(&mut self, gray: &Mat, threshold: f32) -> Result<Vec<BoxRect>> {
@@ -368,100 +299,6 @@ fn decode_image(buffer: &Mat, flag: i32) -> Result<Mat, InvalidImage> {
         .map_err(|error| InvalidImage(format!("unsupported or corrupt image: {error}")))
 }
 
-#[allow(dead_code)]
-fn detect_open_cv(
-    net: &mut dnn::Net,
-    gray: &(impl MatTraitConst + ToInputArray),
-    detect_w: i32,
-    detect_h: i32,
-    width: i32,
-    height: i32,
-    threshold: f32,
-) -> Result<Vec<BoxRect>> {
-    let blob = if detect_w != width || detect_h != height {
-        let mut resized = Mat::default();
-        imgproc::resize(
-            gray,
-            &mut resized,
-            Size::new(detect_w, detect_h),
-            0.0,
-            0.0,
-            imgproc::INTER_CUBIC,
-        )?;
-        dnn::blob_from_image(
-            &resized,
-            1.0 / 255.0,
-            Size::new(detect_w, detect_h),
-            Scalar::all(0.0),
-            false,
-            false,
-            CV_32F,
-        )?
-    } else {
-        dnn::blob_from_image(
-            gray,
-            1.0 / 255.0,
-            Size::new(detect_w, detect_h),
-            Scalar::all(0.0),
-            false,
-            false,
-            CV_32F,
-        )?
-    };
-
-    net.set_input(&blob, "data", 1.0, Scalar::all(0.0))?;
-    let probabilities = net.forward_single("detection_output")?;
-    let rows = probabilities.reshape(1, 100)?;
-
-    let mut boxes = Vec::new();
-    for row in 0..rows.rows() {
-        let label = *rows.at_2d::<f32>(row, 1)?;
-        if label != 1.0 {
-            continue;
-        }
-        let score = *rows.at_2d::<f32>(row, 2)?;
-        if score < threshold {
-            continue;
-        }
-        let x0 = clip(
-            *rows.at_2d::<f32>(row, 3)? * width as f32,
-            0.0,
-            width as f32 - 1.0,
-        );
-        let y0 = clip(
-            *rows.at_2d::<f32>(row, 4)? * height as f32,
-            0.0,
-            height as f32 - 1.0,
-        );
-        let x1 = clip(
-            *rows.at_2d::<f32>(row, 5)? * width as f32,
-            0.0,
-            width as f32 - 1.0,
-        );
-        let y1 = clip(
-            *rows.at_2d::<f32>(row, 6)? * height as f32,
-            0.0,
-            height as f32 - 1.0,
-        );
-        if x1 - x0 < 4.0 || y1 - y0 < 4.0 {
-            continue;
-        }
-        boxes.push(BoxRect {
-            x0,
-            y0,
-            x1,
-            y1,
-            score,
-        });
-    }
-    boxes.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    Ok(deduplicate(boxes))
-}
-
 fn image_dimensions(data: &[u8]) -> Result<Option<(u64, u64)>, InvalidImage> {
     let size = match imagesize::blob_size(data) {
         Ok(size) => size,
@@ -538,8 +375,7 @@ mod tests {
     use std::path::Path;
 
     fn detector() -> Detector {
-        Detector::new(Path::new("models/wechat_qrcode"), 0.5, 160_000, 1, true, 1)
-            .expect("load detector")
+        Detector::new(Path::new("models/wechat_qrcode"), 0.5, 160_000, 1).expect("load detector")
     }
 
     #[test]

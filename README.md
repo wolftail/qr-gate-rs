@@ -4,12 +4,13 @@
 
 底层使用微信公开的二维码检测 CNN（`detect.caffemodel` / `detect.prototxt`），
 只执行**检测网络**，不执行超分辨率。检测到的候选框可以再用 quirc 解码出二维码内容。
-默认使用 NCNN 后端，CNN 在进程启动时加载并常驻内存。
+使用 NCNN 推理，CNN 在进程启动时加载并常驻内存。
+OpenCV DNN 推理后端已删除；OpenCV 仅用于图片解码和缩放。
 
 - 输入：JPEG / PNG / WebP / BMP / TIFF 等 OpenCV 可解码图片
 - 输出：是否包含二维码、检测框；解码接口额外返回二维码文本
 - 高并发：Tokio + axum，固定 worker 线程，有界队列，过载快速失败
-- 低 CPU：灰度解码、按尺寸降采样、NCNN 共享 Net、OpenCV 后端 ARM FP16
+- 低 CPU：灰度解码、按尺寸降采样、NCNN 共享 Net
 - TOML 配置文件 + 默认参数；默认后台运行，支持 PID/日志文件
 - macOS / Linux 可运行，提供 Docker 镜像
 
@@ -17,17 +18,11 @@
 
 测试机：Apple M1（4P+4E），macOS，OpenCV 4.13，图片 `tests/data/qr2.jpg`（1125x1497，147KB）。
 
-| 后端 | 单请求 | 8 并发吞吐 | P50（并发 8） |
-| --- | --- | --- | --- |
-| **NCNN（默认）** | **~6.5–7.0 ms** | **~560–600 req/s** | **~12.5–13.2 ms** |
-| OpenCV + FP16 | ~9.6 ms | ~490–525 req/s | ~14.2 ms |
+| 单请求 | 8 并发吞吐 | P50（并发 8） |
+| --- | --- | --- |
+| **~6.5–7.0 ms** | **~560–600 req/s** | **~12.5–13.2 ms** |
 
-DNN 单次前向（输入约 16 万像素）：
-
-| 后端 | 耗时 |
-| --- | --- |
-| NCNN | ~3.1 ms |
-| OpenCV FP16 | ~5.5 ms |
+DNN 单次前向（输入约 16 万像素）：约 **3.1 ms**。
 
 > 数字受机器负载和散热影响；NCNN 的优势主要来自 ARM CPU 上更快的前向计算。
 > `QR_TARGET_AREA=120000` 可再快约 20–30%，代价是小二维码召回下降。
@@ -45,8 +40,7 @@ HTTP (axum / hyper)
       │
       ▼
 N 个固定 worker 线程
-      ├── NCNN：所有 worker 共享一个 Net，每个请求创建独立 Extractor
-      └── OpenCV：每个 worker 一个 cv::dnn::Net（FP16）
+      └── 所有 worker 共享一个 NCNN Net，每个请求创建独立 Extractor
       │
       ▼
 /v1/detect：只返回检测框
@@ -69,12 +63,12 @@ N 个固定 worker 线程
 要求：
 
 - Rust 1.82+（开发测试使用 1.90）
-- OpenCV 4.5+（`dnn`、`imgcodecs`、`imgproc`）
+- OpenCV 4.5+（只使用 `imgcodecs`、`imgproc` 做图片解码/缩放）
 - `pkg-config`、`clang` / `libclang`
-- `cmake`、`git`（构建默认的 NCNN 后端）
+- `cmake`、`git`（构建 NCNN 依赖）
 - 模型目录 `models/wechat_qrcode/`（仓库已包含）
 
-### macOS：默认 NCNN 版本
+### macOS
 
 ```bash
 brew install opencv pkg-config cmake git
@@ -115,16 +109,6 @@ brew install llvm
 export LIBCLANG_PATH="$(brew --prefix llvm)/lib"
 ```
 
-### macOS：OpenCV 回退版本
-
-不需要 NCNN，适合快速验证：
-
-```bash
-brew install opencv pkg-config
-cargo build --release --no-default-features
-QR_PORT=18080 ./target/release/qr-gate --foreground
-```
-
 ### Linux
 
 ```bash
@@ -145,22 +129,11 @@ QR_PORT=18080 ./target/release/qr-gate --foreground
 QR_PORT=18080 ./target/release/qr-gate
 ```
 
-OpenCV 回退版本：
-
-```bash
-cargo build --release --no-default-features
-```
-
 ### Docker
 
 ```bash
-# 默认 NCNN 优化版
-docker build -f Dockerfile.ncnn -t qr-gate-rust-ncnn .
-docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust-ncnn
-
-# OpenCV 回退版
-docker build -f Dockerfile -t qr-gate-rust-opencv .
-docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust-opencv
+docker build -t qr-gate-rust .
+docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust
 ```
 
 ### 模型下载
@@ -337,8 +310,6 @@ TOML 字段名与下表环境变量一一对应（例如 `QR_MAX_BODY_MB` 对应
 | `QR_THRESHOLD` | `0.50` | 默认置信度阈值 |
 | `QR_TARGET_AREA` | `160000` | 检测器输入面积，越小越快、越容易漏小码 |
 | `QR_TILE` | `false` | 是否默认开启 2x2 分块兜底 |
-| `QR_DNN_FP16` | `true` | OpenCV 后端：ARM FP16，x86 自动 FP32；NCNN 构建忽略 |
-| `QR_OPENCV_THREADS` | `1` | OpenCV 后端的每 worker 线程数 |
 | `QR_NCNN_THREADS` | `1` | NCNN 共享 Net 的线程数 |
 | `QR_MODEL_DIR` | `models/wechat_qrcode` | 模型目录 |
 | `QR_LOG_LEVEL` | `info` | 日志级别 |
@@ -370,7 +341,7 @@ qr-gate-rs/
 │   ├── main.rs          # 启动、信号、优雅退出
 │   ├── config.rs        # TOML + 环境变量配置
 │   ├── detector.rs      # 解码 + 检测 + quirc 内容解码
-│   ├── ncnn_backend.rs  # 可选 NCNN 后端（共享 Net + Extractor）
+│   ├── ncnn_backend.rs  # NCNN 后端（共享 Net + Extractor）
 │   ├── engine.rs        # 常驻 worker、有界队列、oneshot
 │   ├── api.rs           # axum 路由、multipart、错误映射
 │   └── metrics.rs       # Prometheus 指标
@@ -381,8 +352,7 @@ qr-gate-rs/
 │   ├── download_models.sh
 │   └── build_ncnn.sh
 ├── qr-gate.example.toml # 配置示例
-├── Dockerfile           # OpenCV 回退版
-├── Dockerfile.ncnn      # NCNN 默认优化版
+├── Dockerfile           # NCNN 镜像
 └── Makefile
 ```
 

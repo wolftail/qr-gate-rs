@@ -16,10 +16,7 @@ threshold = 0.50
 target_area = 160000
 tile = false
 
-# OpenCV backend only.
-opencv_threads = 1
-dnn_fp16 = true
-# NCNN backend only.
+# NCNN shared Net threads.
 ncnn_threads = 1
 
 model_dir = "models/wechat_qrcode"

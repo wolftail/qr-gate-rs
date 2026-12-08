@@ -6,10 +6,6 @@ fn main() {
     println!("cargo:rerun-if-env-changed=NCNN_LIB_DIR");
     println!("cargo:rerun-if-env-changed=NCNN_INCLUDE_DIR");
 
-    if env::var_os("CARGO_FEATURE_NCNN").is_none() {
-        return;
-    }
-
     if env::var_os("NCNN_INCLUDE_DIR").is_none() {
         panic!(
             "set NCNN_INCLUDE_DIR to the directory containing c_api.h (run scripts/build_ncnn.sh)"
@@ -20,7 +16,7 @@ fn main() {
         PathBuf::from(dir)
     } else {
         let root = env::var("NCNN_DIR").expect(
-            "enable feature `ncnn` only after setting NCNN_DIR (or NCNN_LIB_DIR/NCNN_INCLUDE_DIR)",
+            "set NCNN_DIR (or NCNN_LIB_DIR/NCNN_INCLUDE_DIR); run scripts/build_ncnn.sh",
         );
         PathBuf::from(root).join("lib")
     };

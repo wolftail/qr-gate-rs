@@ -1,21 +1,22 @@
-# Build stage.  The opencv crate generates FFI bindings with libclang and
-# links against the system OpenCV through pkg-config.
+# Optimized build with the NCNN backend (static NCNN, OpenCV only for decode).
 FROM rust:1.90-bookworm AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        pkg-config clang libclang-dev libopencv-dev \
+        build-essential cmake git pkg-config clang libclang-dev libopencv-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY vendor ./vendor
 COPY src ./src
-RUN cargo build --release --no-default-features
+COPY scripts ./scripts
+RUN ./scripts/build_ncnn.sh
 
-# Runtime stage.  libopencv-dev is used here because the binary currently
-# links the whole pkg-config opencv4 set; it keeps the image simple and works
-# across Debian/Ubuntu OpenCV 4.x.
+ENV NCNN_DIR=/src/third_party/ncnn-install \
+    NCNN_INCLUDE_DIR=/src/third_party/ncnn-install/include/ncnn
+RUN cargo build --release
+
 FROM debian:bookworm-slim
 
 RUN apt-get update \
