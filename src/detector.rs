@@ -1,5 +1,4 @@
 use std::fmt;
-use std::path::Path;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
@@ -53,19 +52,14 @@ pub struct Detector {
 }
 
 impl Detector {
-    pub fn new(
-        model_dir: &Path,
-        threshold: f32,
-        target_area: i32,
-        ncnn_threads: i32,
-    ) -> Result<Self> {
+    pub fn new(threshold: f32, target_area: i32, ncnn_threads: i32) -> Result<Self> {
         // OpenCV is still used for image decoding/resizing, not for inference.
         // Keep its internal thread count at 1; workers provide the parallelism.
         opencv::core::set_num_threads(1).context("configure OpenCV thread count")?;
         opencv::core::set_use_optimized(true)?;
 
         let mut detector = Self {
-            ncnn: NcnnDetector::new(model_dir, ncnn_threads)?,
+            ncnn: NcnnDetector::new(ncnn_threads)?,
             threshold,
             target_area: f64::from(target_area),
         };
@@ -372,10 +366,9 @@ pub(crate) fn deduplicate(boxes: Vec<BoxRect>) -> Vec<BoxRect> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
-
+    
     fn detector() -> Detector {
-        Detector::new(Path::new("models/wechat_qrcode"), 0.5, 160_000, 1).expect("load detector")
+        Detector::new(0.5, 160_000, 1).expect("load detector")
     }
 
     #[test]

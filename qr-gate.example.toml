@@ -19,7 +19,6 @@ tile = false
 # NCNN shared Net threads.
 ncnn_threads = 1
 
-model_dir = "models/wechat_qrcode"
 log_level = "info"
 
 # Default is background mode. Set false for systemd/Docker or use --foreground.

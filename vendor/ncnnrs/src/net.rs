@@ -97,6 +97,14 @@ impl Net {
         }
     }
 
+    pub fn load_model_memory(&mut self, model_data: &[u8]) -> anyhow::Result<usize> {
+        let consumed = unsafe { ncnn_net_load_model_memory(self.ptr, model_data.as_ptr()) };
+        if consumed == 0 {
+            anyhow::bail!("Error loading model from memory");
+        }
+        Ok(consumed)
+    }
+
     pub fn load_model_datareader(&mut self, dr: &DataReader) -> anyhow::Result<()> {
         if unsafe { ncnn_net_load_model_datareader(self.ptr, dr.ptr()) } != 0 {
             anyhow::bail!("Error loading model from datareader");

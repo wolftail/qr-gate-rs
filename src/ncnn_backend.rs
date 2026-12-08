@@ -1,7 +1,6 @@
-use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use ncnnrs::{Mat as NcnnMat, Net as NcnnNet, Option as NcnnOption};
 use opencv::core::{Mat, ToInputArray};
 use opencv::imgproc;
@@ -13,31 +12,38 @@ pub struct NcnnDetector {
     net: Arc<NcnnNet>,
 }
 
+// Embedded at compile time: the release binary no longer needs models/ on disk.
+const DETECT_PARAM: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/models/wechat_qrcode/detect.param"
+));
+const DETECT_BIN: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/models/wechat_qrcode/detect.bin"
+));
+
 // NCNN Net is thread-safe: workers share one loaded net and create a
 // short-lived Extractor per request.  This keeps one copy of the weights and
 // scales much better than one Net per worker.
 static SHARED_NET: OnceLock<std::result::Result<Arc<NcnnNet>, String>> = OnceLock::new();
 
-fn load_shared(model_dir: &Path, threads: i32) -> Result<Arc<NcnnNet>> {
+fn load_shared(threads: i32) -> Result<Arc<NcnnNet>> {
     let shared = SHARED_NET.get_or_init(|| {
-        let param = model_dir.join("detect.param");
-        let model = model_dir.join("detect.bin");
-        for path in [&param, &model] {
-            if !path.is_file() {
-                return Err(format!(
-                    "missing NCNN model file: {} (run scripts/build_ncnn.sh)",
-                    path.display()
-                ));
-            }
-        }
         let mut opt = NcnnOption::new();
         opt.set_num_threads(threads.max(1) as u32);
         let mut net = NcnnNet::new();
         net.set_option(&opt);
-        net.load_param(param.to_string_lossy().as_ref())
-            .map_err(|error| format!("load NCNN param: {error:#}"))?;
-        net.load_model(model.to_string_lossy().as_ref())
-            .map_err(|error| format!("load NCNN model: {error:#}"))?;
+        net.load_param_memory(DETECT_PARAM)
+            .map_err(|error| format!("load embedded NCNN param: {error:#}"))?;
+        let consumed = net
+            .load_model_memory(DETECT_BIN)
+            .map_err(|error| format!("load embedded NCNN model: {error:#}"))?;
+        if consumed != DETECT_BIN.len() {
+            return Err(format!(
+                "embedded NCNN model size mismatch: consumed {consumed} of {} bytes",
+                DETECT_BIN.len()
+            ));
+        }
         Ok(Arc::new(net))
     });
     match shared {
@@ -47,9 +53,9 @@ fn load_shared(model_dir: &Path, threads: i32) -> Result<Arc<NcnnNet>> {
 }
 
 impl NcnnDetector {
-    pub fn new(model_dir: &Path, threads: i32) -> Result<Self> {
+    pub fn new(threads: i32) -> Result<Self> {
         Ok(Self {
-            net: load_shared(model_dir, threads)?,
+            net: load_shared(threads).context("load embedded NCNN model")?,
         })
     }
 

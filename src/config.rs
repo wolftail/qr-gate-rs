@@ -8,7 +8,6 @@ use serde::Deserialize;
 
 #[derive(Debug, Clone)]
 pub struct Config {
-    pub model_dir: PathBuf,
     pub workers: usize,
     pub queue_size: usize,
     pub queue_timeout: Duration,
@@ -30,7 +29,6 @@ pub struct Config {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct FileConfig {
-    model_dir: Option<PathBuf>,
     workers: Option<usize>,
     queue_size: Option<usize>,
     queue_timeout_ms: Option<u64>,
@@ -86,9 +84,6 @@ impl Config {
         let workers = env_usize("QR_WORKERS", default_workers, 1, 64)?;
 
         Ok(Self {
-            model_dir: env::var("QR_MODEL_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| PathBuf::from("models/wechat_qrcode")),
             workers,
             queue_size: env_usize("QR_QUEUE_SIZE", workers * 2, 0, 4096)?,
             queue_timeout: Duration::from_millis(env_u64("QR_QUEUE_TIMEOUT_MS", 100, 0, 60_000)?),
@@ -115,9 +110,6 @@ impl Config {
     fn apply_file(&mut self, file: FileConfig) -> Result<()> {
         let workers_overridden = file.workers.is_some();
 
-        if let Some(value) = file.model_dir {
-            self.model_dir = value;
-        }
         if let Some(value) = file.workers {
             self.workers = value;
         }

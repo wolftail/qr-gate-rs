@@ -55,7 +55,6 @@ impl Engine {
         for index in 0..config.workers {
             let receiver = receiver.clone();
             let ready = ready_tx.clone();
-            let model_dir = config.model_dir.clone();
             let threshold = config.threshold;
             let target_area = config.target_area;
             let ncnn_threads = config.ncnn_threads;
@@ -65,7 +64,6 @@ impl Engine {
                     worker_loop(
                         receiver,
                         ready,
-                        &model_dir,
                         threshold,
                         target_area,
                         ncnn_threads,
@@ -100,7 +98,6 @@ impl Engine {
         tracing::info!(
             workers = config.workers,
             queue = config.queue_size,
-            models = %config.model_dir.display(),
             "detector pool ready (CNN resident in memory)"
         );
 
@@ -189,12 +186,11 @@ impl Drop for InflightGuard {
 fn worker_loop(
     receiver: Receiver<Job>,
     ready: mpsc::Sender<std::result::Result<(), String>>,
-    model_dir: &std::path::Path,
     threshold: f32,
     target_area: i32,
     ncnn_threads: i32,
 ) {
-    let mut detector = match Detector::new(model_dir, threshold, target_area, ncnn_threads) {
+    let mut detector = match Detector::new(threshold, target_area, ncnn_threads) {
         Ok(detector) => {
             let _ = ready.send(Ok(()));
             detector

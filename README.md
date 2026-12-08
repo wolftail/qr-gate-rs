@@ -4,7 +4,7 @@
 
 用 Rust 实现的高并发二维码检测 / 解码 HTTP 服务。
 
-底层使用微信公开的二维码检测 CNN（`detect.caffemodel` / `detect.prototxt`），
+底层使用微信公开的二维码检测 CNN（已转换为 NCNN 模型），
 只执行**检测网络**，不执行超分辨率。检测到的候选框可以再用 quirc 解码出二维码内容。
 使用 NCNN 推理，CNN 在进程启动时加载并常驻内存。
 OpenCV DNN 推理后端已删除；OpenCV 仅用于图片解码和缩放。
@@ -68,7 +68,7 @@ N 个固定 worker 线程
 - OpenCV 4.5+（只使用 `imgcodecs`、`imgproc` 做图片解码/缩放）
 - `pkg-config`、`clang` / `libclang`
 - `cmake`、`git`（构建 NCNN 依赖）
-- 模型目录 `models/wechat_qrcode/`（仓库已包含）
+- NCNN 模型文件（仓库 `models/wechat_qrcode/`，编译时嵌入二进制）
 
 ### macOS
 
@@ -143,8 +143,8 @@ docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust
 推送 `v*` tag 会触发 [release workflow](.github/workflows/release.yml)：
 
 ```bash
-git tag v0.1.3
-git push origin v0.1.3
+git tag v0.1.4
+git push origin v0.1.4
 ```
 
 工作流会在以下 runner 上构建 release 二进制：
@@ -155,7 +155,6 @@ git push origin v0.1.3
 每个产物是一个压缩包，包含：
 
 - `qr-gate` 可执行文件
-- `models/wechat_qrcode/`
 - `qr-gate.example.toml`
 - README、LICENSE、NOTICE
 
@@ -164,13 +163,10 @@ git push origin v0.1.3
 > Release 包里的二进制仍动态链接系统 OpenCV：Linux 需要安装 `libopencv`，macOS 需要
 > `brew install opencv`。NCNN 已经静态链接进二进制。
 
-### 模型下载
+### 模型嵌入
 
-模型已包含在仓库。需要重新下载并校验 MD5：
-
-```bash
-./scripts/download_models.sh
-```
+NCNN 的 `detect.param` / `detect.bin` 通过 `include_bytes!` 在编译时嵌入二进制，
+运行时不需要 `models/` 目录，也不需要通过 `QR_MODEL_DIR` 指定路径。
 
 ## 配置与后台运行
 
@@ -199,7 +195,6 @@ body_concurrency = 16
 max_body_mb = 12
 threshold = 0.50
 target_area = 160000
-model_dir = "models/wechat_qrcode"
 
 # 默认后台运行；systemd/Docker 建议 false
 daemon = true
@@ -339,7 +334,6 @@ TOML 字段名与下表环境变量一一对应（例如 `QR_MAX_BODY_MB` 对应
 | `QR_TARGET_AREA` | `160000` | 检测器输入面积，越小越快、越容易漏小码 |
 | `QR_TILE` | `false` | 是否默认开启 2x2 分块兜底 |
 | `QR_NCNN_THREADS` | `1` | NCNN 共享 Net 的线程数 |
-| `QR_MODEL_DIR` | `models/wechat_qrcode` | 模型目录 |
 | `QR_LOG_LEVEL` | `info` | 日志级别 |
 | `QR_DAEMON` | `true` | 是否后台运行 |
 | `QR_PID_FILE` | `qr-gate.pid` | PID 文件 |
@@ -374,10 +368,9 @@ qr-gate-rs/
 │   ├── api.rs           # axum 路由、multipart、错误映射
 │   └── metrics.rs       # Prometheus 指标
 ├── vendor/ncnnrs/       # 带兼容补丁的 NCNN Rust 绑定
-├── models/wechat_qrcode/
+├── models/wechat_qrcode/  # detect.param / detect.bin（编译时嵌入）
 ├── tests/
 ├── scripts/
-│   ├── download_models.sh
 │   └── build_ncnn.sh
 ├── qr-gate.example.toml # 配置示例
 ├── .github/workflows/release.yml

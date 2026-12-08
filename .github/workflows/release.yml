@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -87,6 +88,15 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Report failure as issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "CI failure: ${{ matrix.os }} ${GITHUB_REF_NAME}" \
+            --body-file cargo-build.log
+
       - name: Package
         shell: bash
         run: |
@@ -106,7 +116,6 @@ jobs:
           OUT="dist/${NAME}"
           mkdir -p "$OUT"
           cp target/release/qr-gate "$OUT/"
-          cp -R models "$OUT/"
           cp qr-gate.example.toml README.md LICENSE LICENSE-MIT NOTICE LICENSE.wechat "$OUT/"
           tar -C dist -czf "dist/${NAME}.tar.gz" "$NAME"
           echo "PACKAGE=dist/${NAME}.tar.gz" >> "$GITHUB_ENV"

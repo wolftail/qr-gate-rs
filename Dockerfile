@@ -26,7 +26,6 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=builder /src/target/release/qr-gate /usr/local/bin/qr-gate
-COPY models ./models
 
 RUN useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /app
