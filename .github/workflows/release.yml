@@ -100,6 +100,34 @@ jobs:
           prerelease: true
           make_latest: false
 
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.1.0"
+          fi
+          case "$(uname -s)" in
+            Darwin) OS=macos ;;
+            Linux) OS=linux ;;
+            *) OS=unknown ;;
+          esac
+          ARCH="$(uname -m)"
+          NAME="qr-gate-${VERSION}-${OS}-${ARCH}"
+          OUT="dist/${NAME}"
+          mkdir -p "$OUT"
+          cp target/release/qr-gate "$OUT/"
+          cp qr-gate.example.toml README.md LICENSE LICENSE-MIT NOTICE LICENSE.wechat "$OUT/"
+          tar -C dist -czf "dist/${NAME}.tar.gz" "$NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qr-gate-${{ matrix.os }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
   release:
     name: publish GitHub release
     needs: build
