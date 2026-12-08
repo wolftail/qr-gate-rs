@@ -36,7 +36,13 @@ jobs:
 
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install opencv pkg-config cmake
+        run: brew install opencv pkg-config cmake llvm
+
+      - name: Configure macOS paths
+        if: runner.os == 'macOS'
+        run: |
+          echo "PKG_CONFIG_PATH=$(brew --prefix opencv)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LIBCLANG_PATH=$(brew --prefix llvm)/lib" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -57,7 +63,18 @@ jobs:
           echo "NCNN_INCLUDE_DIR=$GITHUB_WORKSPACE/third_party/ncnn-install/include/ncnn" >> "$GITHUB_ENV"
 
       - name: Build release binary
-        run: cargo build --release
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release 2>&1 | tee cargo-build.log
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-build-log-${{ matrix.os }}
+          path: cargo-build.log
+          if-no-files-found: ignore
 
       - name: Package
         shell: bash
