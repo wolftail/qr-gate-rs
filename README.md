@@ -303,7 +303,7 @@ qr-gate-rs/
 
 ## 许可
 
-- 本项目代码：MIT（`LICENSE`）。
+- 本项目代码：MIT OR Apache-2.0（`LICENSE-MIT` / `LICENSE`）。
 - 微信二维码模型：Apache-2.0，版权归 THL A29 Limited / Tencent；
   完整许可见 `LICENSE.wechat`，来源见 `NOTICE`。
 - NCNN：BSD-3-Clause；`vendor/ncnnrs`：MIT；`quircs`：MIT。
