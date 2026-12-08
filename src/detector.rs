@@ -50,6 +50,7 @@ pub struct Detection {
     pub boxes: Vec<BoxRect>,
     pub width: i32,
     pub height: i32,
+    pub contents: Vec<String>,
     pub infer_ms: f64,
 }
 
@@ -146,6 +147,25 @@ impl Detector {
         tile: bool,
         threshold: Option<f32>,
     ) -> Result<Detection> {
+        self.analyze(data, tile, threshold, false)
+    }
+
+    pub fn decode_bytes(
+        &mut self,
+        data: &[u8],
+        tile: bool,
+        threshold: Option<f32>,
+    ) -> Result<Detection> {
+        self.analyze(data, tile, threshold, true)
+    }
+
+    fn analyze(
+        &mut self,
+        data: &[u8],
+        tile: bool,
+        threshold: Option<f32>,
+        decode_contents: bool,
+    ) -> Result<Detection> {
         let started = Instant::now();
         let gray = self.decode(data)?;
         let threshold = threshold.unwrap_or(self.threshold);
@@ -154,6 +174,11 @@ impl Detector {
         if tile && boxes.is_empty() {
             boxes = self.detect_tiles(&gray, threshold)?;
         }
+        let contents = if decode_contents && !boxes.is_empty() {
+            self.decode_boxes(&gray, &boxes)?
+        } else {
+            Vec::new()
+        };
 
         let height = gray.rows();
         let width = gray.cols();
@@ -165,8 +190,35 @@ impl Detector {
             boxes,
             width,
             height,
+            contents,
             infer_ms: started.elapsed().as_secs_f64() * 1000.0,
         })
+    }
+
+    fn decode_boxes(&self, gray: &Mat, boxes: &[BoxRect]) -> Result<Vec<String>> {
+        let mut contents = Vec::new();
+        let width = gray.cols();
+        let height = gray.rows();
+        for detected in boxes {
+            let padding = ((detected.x1 - detected.x0).max(detected.y1 - detected.y0) * 0.15).ceil()
+                as i32
+                + 4;
+            let x0 = (detected.x0 as i32 - padding).max(0);
+            let y0 = (detected.y0 as i32 - padding).max(0);
+            let x1 = (detected.x1 as i32 + padding).min(width);
+            let y1 = (detected.y1 as i32 + padding).min(height);
+            if x1 - x0 < 16 || y1 - y0 < 16 {
+                continue;
+            }
+            let roi = Mat::roi(gray, opencv::core::Rect::new(x0, y0, x1 - x0, y1 - y0))?;
+            let crop = roi.try_clone()?;
+            if let Some(text) = decode_crop(&crop)? {
+                if !text.is_empty() && !contents.contains(&text) {
+                    contents.push(text);
+                }
+            }
+        }
+        Ok(contents)
     }
 
     fn decode(&self, data: &[u8]) -> Result<Mat> {
@@ -289,6 +341,26 @@ impl Detector {
         }
         Ok(deduplicate(boxes))
     }
+}
+
+fn decode_crop(crop: &Mat) -> Result<Option<String>> {
+    let width = crop.cols().max(0) as usize;
+    let height = crop.rows().max(0) as usize;
+    if width == 0 || height == 0 {
+        return Ok(None);
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(crop.data(), width * height) };
+    let mut decoder = quircs::Quirc::default();
+    let codes = decoder.identify(width, height, bytes);
+    for code in codes {
+        let Ok(code) = code else { continue };
+        let Ok(decoded) = code.decode() else { continue };
+        let text = String::from_utf8_lossy(&decoded.payload).to_string();
+        if !text.is_empty() {
+            return Ok(Some(text));
+        }
+    }
+    Ok(None)
 }
 
 fn decode_image(buffer: &Mat, flag: i32) -> Result<Mat, InvalidImage> {
@@ -485,6 +557,21 @@ mod tests {
         let result = detector().detect_bytes(&data, false, None).expect("detect");
         assert!(!result.has_qr);
         assert_eq!(result.count, 0);
+    }
+
+    #[test]
+    fn decodes_real_qr_content() {
+        let data = std::fs::read("tests/data/real_qr.png").expect("real qr image");
+        let result = detector().decode_bytes(&data, false, None).expect("decode");
+        assert!(result.has_qr);
+        assert!(
+            result
+                .contents
+                .iter()
+                .any(|content| content == "https://example.com/hello"),
+            "contents: {:?}",
+            result.contents
+        );
     }
 
     #[test]

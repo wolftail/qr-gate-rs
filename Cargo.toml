@@ -10,6 +10,7 @@ async-channel = "2"
 axum = "0.8"
 futures-util = "0.3"
 imagesize = "0.13"
+quircs = "0.10"
 multer = "3"
 opencv = { version = "0.95.1", default-features = false, features = ["clang-runtime", "dnn", "imgcodecs", "imgproc"] }
 ncnnrs = { path = "vendor/ncnnrs", optional = true, default-features = false, features = ["cpu"] }
@@ -20,7 +21,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [features]
-default = []
+default = ["ncnn"]
 ncnn = ["dep:ncnnrs"]
 
 [profile.release]

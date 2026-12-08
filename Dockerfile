@@ -11,7 +11,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY vendor ./vendor
 COPY src ./src
-RUN cargo build --release
+RUN cargo build --release --no-default-features
 
 # Runtime stage.  libopencv-dev is used here because the binary currently
 # links the whole pkg-config opencv4 set; it keeps the image simple and works

@@ -18,6 +18,7 @@ struct Job {
     data: Vec<u8>,
     tile: bool,
     threshold: Option<f32>,
+    decode: bool,
     reply: oneshot::Sender<std::result::Result<Detection, WorkerError>>,
 }
 
@@ -120,6 +121,7 @@ impl Engine {
         data: Vec<u8>,
         tile: bool,
         threshold: Option<f32>,
+        decode: bool,
     ) -> std::result::Result<(Detection, f64), EngineError> {
         let started = Instant::now();
         let (reply, response) = oneshot::channel();
@@ -127,6 +129,7 @@ impl Engine {
             data,
             tile,
             threshold,
+            decode,
             reply,
         };
 
@@ -217,7 +220,11 @@ fn worker_loop(
 
     while let Ok(job) = receiver.recv_blocking() {
         let result = catch_unwind(AssertUnwindSafe(|| {
-            detector.detect_bytes(&job.data, job.tile, job.threshold)
+            if job.decode {
+                detector.decode_bytes(&job.data, job.tile, job.threshold)
+            } else {
+                detector.detect_bytes(&job.data, job.tile, job.threshold)
+            }
         }));
         let mapped = match result {
             Ok(Ok(detection)) => Ok(detection),

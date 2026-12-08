@@ -1,10 +1,12 @@
 CARGO ?= cargo
 BIN = ./target/release/qr-gate
 
-.PHONY: build run ncnn test fmt docker docker-ncnn
+.PHONY: build build-opencv run ncnn test test-opencv fmt docker docker-ncnn
 
-build:
-	$(CARGO) build --release
+build: ncnn
+
+build-opencv:
+	$(CARGO) build --release --no-default-features
 
 run:
 	$(BIN)
@@ -16,7 +18,12 @@ ncnn:
 	$(CARGO) build --release --features ncnn
 
 test:
+	NCNN_DIR="$(CURDIR)/third_party/ncnn-install" \
+	NCNN_INCLUDE_DIR="$(CURDIR)/third_party/ncnn-install/include/ncnn" \
 	$(CARGO) test --release
+
+test-opencv:
+	$(CARGO) test --release --no-default-features
 
 fmt:
 	$(CARGO) fmt

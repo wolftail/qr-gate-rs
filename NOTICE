@@ -30,3 +30,12 @@ Optional NCNN backend:
 
 The NCNN model files detect.param / detect.bin are generated from the WeChat
 detect.prototxt / detect.caffemodel with Tencent's caffe2ncnn converter.
+
+--------------------------------------------------------------------------------
+
+QR content decoding:
+
+  quircs
+  Copyright (c) dignifiedquire / quircs contributors
+  Source: https://github.com/dignifiedquire/quircs
+  License: MIT

@@ -29,6 +29,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/v1/detect", post(detect))
         .route("/detect", post(detect))
+        .route("/v1/decode", post(decode))
+        .route("/decode", post(decode))
         .route("/healthz", get(health))
         .route("/readyz", get(health))
         .route("/metrics", get(metrics))
@@ -39,17 +41,6 @@ pub fn router(state: AppState) -> Router {
 struct DetectQuery {
     tile: Option<String>,
     threshold: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-struct DetectResponse {
-    has_qr: bool,
-    count: usize,
-    score: f32,
-    boxes: Vec<[f32; 4]>,
-    width: i32,
-    height: i32,
-    infer_ms: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -64,6 +55,23 @@ async fn detect(
     State(state): State<AppState>,
     Query(query): Query<DetectQuery>,
     request: Request,
+) -> Result<Response, AppError> {
+    handle_detection(state, query, request, false).await
+}
+
+async fn decode(
+    State(state): State<AppState>,
+    Query(query): Query<DetectQuery>,
+    request: Request,
+) -> Result<Response, AppError> {
+    handle_detection(state, query, request, true).await
+}
+
+async fn handle_detection(
+    state: AppState,
+    query: DetectQuery,
+    request: Request,
+    decode_contents: bool,
 ) -> Result<Response, AppError> {
     state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
 
@@ -118,7 +126,11 @@ async fn detect(
     let image = extract_image(&content_type, raw).await?;
     drop(permit);
 
-    let (detection, queue_ms) = match state.engine.detect(image, tile, Some(threshold)).await {
+    let (detection, queue_ms) = match state
+        .engine
+        .detect(image, tile, Some(threshold), decode_contents)
+        .await
+    {
         Ok(result) => result,
         Err(error) => {
             match &error {
@@ -137,26 +149,32 @@ async fn detect(
         }
     };
 
-    let payload = DetectResponse {
-        has_qr: detection.has_qr,
-        count: detection.count,
-        score: round_to(detection.score, 4),
-        boxes: detection
-            .boxes
-            .iter()
-            .map(|box_rect| {
-                [
-                    round_to(box_rect.x0, 1),
-                    round_to(box_rect.y0, 1),
-                    round_to(box_rect.x1, 1),
-                    round_to(box_rect.y1, 1),
-                ]
-            })
-            .collect(),
-        width: detection.width,
-        height: detection.height,
-        infer_ms: round_to64(detection.infer_ms, 2),
-    };
+    let boxes: Vec<[f64; 4]> = detection
+        .boxes
+        .iter()
+        .map(|box_rect| {
+            [
+                round_to(box_rect.x0, 1),
+                round_to(box_rect.y0, 1),
+                round_to(box_rect.x1, 1),
+                round_to(box_rect.y1, 1),
+            ]
+        })
+        .collect();
+    let mut payload = json!({
+        "has_qr": detection.has_qr,
+        "count": detection.count,
+        "score": round_to(detection.score, 4),
+        "boxes": boxes,
+        "width": detection.width,
+        "height": detection.height,
+        "infer_ms": round_to64(detection.infer_ms, 2),
+    });
+    let decoded_count = detection.contents.len();
+    if decode_contents {
+        payload["contents"] = json!(detection.contents);
+        payload["decoded_count"] = json!(decoded_count);
+    }
 
     let mut response = (StatusCode::OK, Json(payload)).into_response();
     insert_header(
@@ -165,6 +183,9 @@ async fn detect(
         format!("{:.2}", detection.infer_ms),
     );
     insert_header(&mut response, "x-queue-ms", format!("{queue_ms:.2}"));
+    if decode_contents {
+        insert_header(&mut response, "x-decoded-count", decoded_count.to_string());
+    }
     insert_header(&mut response, "cache-control", "no-store".to_string());
     Ok(response)
 }
@@ -275,9 +296,9 @@ fn insert_header(response: &mut Response, name: &'static str, value: String) {
     }
 }
 
-fn round_to(value: f32, digits: i32) -> f32 {
-    let factor = 10_f32.powi(digits);
-    (value * factor).round() / factor
+fn round_to(value: f32, digits: i32) -> f64 {
+    let factor = 10_f64.powi(digits);
+    (f64::from(value) * factor).round() / factor
 }
 
 fn round_to64(value: f64, digits: i32) -> f64 {

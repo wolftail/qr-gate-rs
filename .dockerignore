@@ -6,3 +6,4 @@ tests
 *.log
 third_party
 target-default
+target-opencv
