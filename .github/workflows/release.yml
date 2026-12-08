@@ -76,6 +76,17 @@ jobs:
           path: cargo-build.log
           if-no-files-found: ignore
 
+      - name: Write failure summary
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "### cargo build failed on ${{ matrix.os }}"
+            echo '```'
+            tail -n 300 cargo-build.log 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Package
         shell: bash
         run: |
