@@ -89,17 +89,16 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish failure log
+      - name: Publish failure log release
         if: failure()
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          mkdir -p ci-logs
-          cp cargo-build.log ci-logs/last.txt
-          git add -f ci-logs/last.txt
-          git commit --allow-empty -m "ci: capture ${{ matrix.os }} failure"
-          git push --force origin HEAD:ci-failure-log
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-log-${{ github.run_id }}-${{ matrix.os }}
+          name: CI failure log ${{ matrix.os }} ${{ github.run_id }}
+          body: "Automated cargo build failure log."
+          files: cargo-build.log
+          prerelease: true
+          make_latest: false
 
   release:
     name: publish GitHub release
