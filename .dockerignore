@@ -7,3 +7,5 @@ tests
 third_party
 target-default
 target-opencv
+qr-gate.pid
+qr-gate.log

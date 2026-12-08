@@ -8,6 +8,8 @@ rust-version = "1.82"
 anyhow = "1"
 async-channel = "2"
 axum = "0.8"
+clap = { version = "4", features = ["derive", "env"] }
+daemonize = "0.5"
 futures-util = "0.3"
 imagesize = "0.13"
 quircs = "0.10"
@@ -16,6 +18,7 @@ opencv = { version = "0.95.1", default-features = false, features = ["clang-runt
 ncnnrs = { path = "vendor/ncnnrs", optional = true, default-features = false, features = ["cpu"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toml = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

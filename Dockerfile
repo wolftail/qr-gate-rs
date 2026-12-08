@@ -38,4 +38,4 @@ ENV QR_HOST=0.0.0.0 \
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8080/healthz >/dev/null || exit 1
 
-CMD ["qr-gate"]
+CMD ["qr-gate", "--foreground"]

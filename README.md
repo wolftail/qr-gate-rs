@@ -10,6 +10,7 @@
 - 输出：是否包含二维码、检测框；解码接口额外返回二维码文本
 - 高并发：Tokio + axum，固定 worker 线程，有界队列，过载快速失败
 - 低 CPU：灰度解码、按尺寸降采样、NCNN 共享 Net、OpenCV 后端 ARM FP16
+- TOML 配置文件 + 默认参数；默认后台运行，支持 PID/日志文件
 - macOS / Linux 可运行，提供 Docker 镜像
 
 ## 性能
@@ -84,8 +85,15 @@ export NCNN_DIR="$PWD/third_party/ncnn-install"
 export NCNN_INCLUDE_DIR="$NCNN_DIR/include/ncnn"
 
 cargo build --release
-QR_PORT=8080 ./target/release/qr-gate
+
+# 第一次调试建议前台运行
+QR_PORT=18080 ./target/release/qr-gate --foreground
+
+# 默认后台运行（日志 qr-gate.log，PID qr-gate.pid）
+QR_PORT=18080 ./target/release/qr-gate
 ```
+
+> Docker 内部仍使用 8080；本机默认改为 18080，避免与常见本地服务冲突。
 
 `build_ncnn.sh` 会 clone 固定 commit 的 NCNN，编译 CPU-only 静态库，不需要 Vulkan。
 也可以直接：
@@ -114,7 +122,7 @@ export LIBCLANG_PATH="$(brew --prefix llvm)/lib"
 ```bash
 brew install opencv pkg-config
 cargo build --release --no-default-features
-QR_PORT=8080 ./target/release/qr-gate
+QR_PORT=18080 ./target/release/qr-gate --foreground
 ```
 
 ### Linux
@@ -129,7 +137,12 @@ export NCNN_DIR="$PWD/third_party/ncnn-install"
 export NCNN_INCLUDE_DIR="$NCNN_DIR/include/ncnn"
 
 cargo build --release
-QR_PORT=8080 ./target/release/qr-gate
+
+# 前台调试
+QR_PORT=18080 ./target/release/qr-gate --foreground
+
+# 默认后台运行
+QR_PORT=18080 ./target/release/qr-gate
 ```
 
 OpenCV 回退版本：
@@ -158,6 +171,73 @@ docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust-opencv
 ./scripts/download_models.sh
 ```
 
+## 配置与后台运行
+
+默认读取当前目录的 `qr-gate.toml`；没有该文件时使用内置默认参数。
+
+```bash
+cp qr-gate.example.toml qr-gate.toml
+./target/release/qr-gate --check          # 打印最终生效配置
+./target/release/qr-gate --config /etc/qr-gate.toml
+```
+
+优先级（后面的覆盖前面的）：
+
+```text
+内置默认值 < 环境变量 < TOML 文件 < 命令行 --foreground
+```
+
+`qr-gate.toml` 示例：
+
+```toml
+host = "0.0.0.0"
+port = 18080
+workers = 8
+queue_size = 16
+body_concurrency = 16
+max_body_mb = 12
+threshold = 0.50
+target_area = 160000
+model_dir = "models/wechat_qrcode"
+
+# 默认后台运行；systemd/Docker 建议 false
+daemon = true
+pid_file = "qr-gate.pid"
+log_file = "qr-gate.log"
+```
+
+默认行为：
+
+```bash
+./target/release/qr-gate
+# 立即返回，后台运行
+# PID: qr-gate.pid
+# 日志: qr-gate.log
+```
+
+停止：
+
+```bash
+kill "$(cat qr-gate.pid)"
+```
+
+前台运行（Docker、systemd、调试）：
+
+```bash
+./target/release/qr-gate --foreground
+# 或者配置 daemon = false
+```
+
+命令行参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `-c, --config <FILE>` | 指定 TOML 配置文件；也支持 `QR_CONFIG` 环境变量 |
+| `-f, --foreground` | 强制前台运行，覆盖配置里的 `daemon = true` |
+| `--check` | 打印最终生效配置并退出 |
+
+Docker 镜像已经使用 `--foreground`，不会在容器内 fork。
+
 ## API
 
 ### `POST /v1/detect`（别名 `POST /detect`）
@@ -169,7 +249,7 @@ docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust-opencv
 curl -s -X POST \
   -H 'Content-Type: image/jpeg' \
   --data-binary @tests/data/qr2.jpg \
-  http://127.0.0.1:8080/v1/detect
+  http://127.0.0.1:18080/v1/detect
 ```
 
 ```json
@@ -192,7 +272,7 @@ curl -s -X POST \
 curl -s -X POST \
   -H 'Content-Type: image/png' \
   --data-binary @/tmp/real_qr.png \
-  http://127.0.0.1:8080/v1/decode
+  http://127.0.0.1:18080/v1/decode
 ```
 
 ```json
@@ -239,14 +319,15 @@ curl -s -X POST \
 | `413` | `payload_too_large` | 超过请求体大小限制 |
 | `503` | `overloaded` | 推理队列或请求体闸门已满，带 `Retry-After` |
 
-## 配置
+## 配置项
 
-全部通过环境变量：
+TOML 字段名与下表环境变量一一对应（例如 `QR_MAX_BODY_MB` 对应 `max_body_mb`，
+`QR_TILE` 对应 `tile`）。
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `QR_HOST` | `0.0.0.0` | 监听地址 |
-| `QR_PORT` | `8080` | 监听端口 |
+| `QR_PORT` | `18080` | 监听端口 |
 | `QR_WORKERS` | `min(16, CPU 核数)` | 推理 worker 数；限制 CPU 的首选参数 |
 | `QR_QUEUE_SIZE` | `2 * workers` | 有界队列容量 |
 | `QR_QUEUE_TIMEOUT_MS` | `100` | 入队等待超时，超时返回 503 |
@@ -261,11 +342,14 @@ curl -s -X POST \
 | `QR_NCNN_THREADS` | `1` | NCNN 共享 Net 的线程数 |
 | `QR_MODEL_DIR` | `models/wechat_qrcode` | 模型目录 |
 | `QR_LOG_LEVEL` | `info` | 日志级别 |
+| `QR_DAEMON` | `true` | 是否后台运行 |
+| `QR_PID_FILE` | `qr-gate.pid` | PID 文件 |
+| `QR_LOG_FILE` | `qr-gate.log` | 后台日志文件 |
 
 只给 2 个核、希望进一步限制 CPU：
 
 ```bash
-QR_WORKERS=2 QR_QUEUE_SIZE=4 QR_PORT=8080 ./target/release/qr-gate
+QR_WORKERS=2 QR_QUEUE_SIZE=4 QR_PORT=18080 ./target/release/qr-gate
 ```
 
 ## 精度与边界
@@ -284,7 +368,7 @@ QR_WORKERS=2 QR_QUEUE_SIZE=4 QR_PORT=8080 ./target/release/qr-gate
 qr-gate-rs/
 ├── src/
 │   ├── main.rs          # 启动、信号、优雅退出
-│   ├── config.rs        # 环境变量配置
+│   ├── config.rs        # TOML + 环境变量配置
 │   ├── detector.rs      # 解码 + 检测 + quirc 内容解码
 │   ├── ncnn_backend.rs  # 可选 NCNN 后端（共享 Net + Extractor）
 │   ├── engine.rs        # 常驻 worker、有界队列、oneshot
@@ -296,6 +380,7 @@ qr-gate-rs/
 ├── scripts/
 │   ├── download_models.sh
 │   └── build_ncnn.sh
+├── qr-gate.example.toml # 配置示例
 ├── Dockerfile           # OpenCV 回退版
 ├── Dockerfile.ncnn      # NCNN 默认优化版
 └── Makefile

@@ -9,7 +9,7 @@ build-opencv:
 	$(CARGO) build --release --no-default-features
 
 run:
-	$(BIN)
+	$(BIN) --foreground
 
 ncnn:
 	./scripts/build_ncnn.sh
