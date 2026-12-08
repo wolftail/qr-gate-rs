@@ -143,8 +143,8 @@ docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust
 推送 `v*` tag 会触发 [release workflow](.github/workflows/release.yml)：
 
 ```bash
-git tag v0.1.6
-git push origin v0.1.6
+git tag v0.1.7
+git push origin v0.1.7
 ```
 
 工作流会在以下 runner 上构建 release 二进制：
