@@ -1,0 +1,8 @@
+/target
+/.cargo-home
+*.log
+.DS_Store
+third_party/ncnn/
+third_party/ncnn-build/
+third_party/ncnn-install/
+/target-default

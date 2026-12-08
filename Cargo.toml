@@ -1,0 +1,28 @@
+[package]
+name = "qr-gate"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+
+[dependencies]
+anyhow = "1"
+async-channel = "2"
+axum = "0.8"
+futures-util = "0.3"
+imagesize = "0.13"
+multer = "3"
+opencv = { version = "0.95.1", default-features = false, features = ["clang-runtime", "dnn", "imgcodecs", "imgproc"] }
+ncnnrs = { path = "vendor/ncnnrs", optional = true, default-features = false, features = ["cpu"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[features]
+default = []
+ncnn = ["dep:ncnnrs"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,32 @@
+qr-gate includes the following third-party model files:
+
+  models/wechat_qrcode/detect.prototxt
+  models/wechat_qrcode/detect.caffemodel
+  models/wechat_qrcode/sr.prototxt
+  models/wechat_qrcode/sr.caffemodel
+
+  WeChat QRCode
+  Copyright (C) 2021 THL A29 Limited, a Tencent company.
+  Source: https://github.com/WeChatCV/opencv_3rdparty/tree/wechat_qrcode
+  License: Apache License 2.0 (see LICENSE.wechat)
+
+The detector runs the published WeChat SSD detector graph through OpenCV DNN.
+The super-resolution model is not used by this service and is included only
+for completeness / future use.
+
+--------------------------------------------------------------------------------
+
+Optional NCNN backend:
+
+  NCNN
+  Copyright (C) 2017 THL A29 Limited, a Tencent company.
+  Source: https://github.com/Tencent/ncnn
+  License: BSD-3-Clause
+
+  ncnnrs (vendored, with a one-line compatibility fix for current NCNN)
+  Copyright (c) 2024 Baiyuetribe
+  Source: https://github.com/Baiyuetribe/ncnnrs
+  License: MIT (see vendor/ncnnrs/LICENSE)
+
+The NCNN model files detect.param / detect.bin are generated from the WeChat
+detect.prototxt / detect.caffemodel with Tencent's caffe2ncnn converter.
