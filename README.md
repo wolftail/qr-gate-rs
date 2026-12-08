@@ -1,5 +1,7 @@
 # qr-gate-rs
 
+[![release](https://github.com/wolftail/qr-gate-rs/actions/workflows/release.yml/badge.svg)](https://github.com/wolftail/qr-gate-rs/actions/workflows/release.yml)
+
 用 Rust 实现的高并发二维码检测 / 解码 HTTP 服务。
 
 底层使用微信公开的二维码检测 CNN（`detect.caffemodel` / `detect.prototxt`），
@@ -135,6 +137,32 @@ QR_PORT=18080 ./target/release/qr-gate
 docker build -t qr-gate-rust .
 docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust
 ```
+
+### 发布版本（GitHub Actions）
+
+推送 `v*` tag 会触发 [release workflow](.github/workflows/release.yml)：
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+工作流会在以下 runner 上构建 release 二进制：
+
+- `ubuntu-22.04`：Linux x86_64
+- `macos-14`：macOS（runner 架构）
+
+每个产物是一个压缩包，包含：
+
+- `qr-gate` 可执行文件
+- `models/wechat_qrcode/`
+- `qr-gate.example.toml`
+- README、LICENSE、NOTICE
+
+也可以在 Actions 页面手动触发 `workflow_dispatch`；手动触发只上传 artifacts，不创建 Release。
+
+> Release 包里的二进制仍动态链接系统 OpenCV：Linux 需要安装 `libopencv`，macOS 需要
+> `brew install opencv`。NCNN 已经静态链接进二进制。
 
 ### 模型下载
 
@@ -352,6 +380,7 @@ qr-gate-rs/
 │   ├── download_models.sh
 │   └── build_ncnn.sh
 ├── qr-gate.example.toml # 配置示例
+├── .github/workflows/release.yml
 ├── Dockerfile           # NCNN 镜像
 └── Makefile
 ```

@@ -1,0 +1,106 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config clang libclang-dev libopencv-dev cmake git
+
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        run: brew install opencv pkg-config cmake
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.90.0
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache NCNN
+        uses: actions/cache@v4
+        with:
+          path: third_party/ncnn-install
+          key: ncnn-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build_ncnn.sh') }}
+
+      - name: Build NCNN
+        run: |
+          ./scripts/build_ncnn.sh
+          echo "NCNN_DIR=$GITHUB_WORKSPACE/third_party/ncnn-install" >> "$GITHUB_ENV"
+          echo "NCNN_INCLUDE_DIR=$GITHUB_WORKSPACE/third_party/ncnn-install/include/ncnn" >> "$GITHUB_ENV"
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.1.0"
+          fi
+          case "$(uname -s)" in
+            Darwin) OS=macos ;;
+            Linux) OS=linux ;;
+            *) OS=unknown ;;
+          esac
+          ARCH="$(uname -m)"
+          NAME="qr-gate-${VERSION}-${OS}-${ARCH}"
+          OUT="dist/${NAME}"
+          mkdir -p "$OUT"
+          cp target/release/qr-gate "$OUT/"
+          cp -R models "$OUT/"
+          cp qr-gate.example.toml README.md LICENSE LICENSE-MIT NOTICE LICENSE.wechat "$OUT/"
+          tar -C dist -czf "dist/${NAME}.tar.gz" "$NAME"
+          echo "PACKAGE=dist/${NAME}.tar.gz" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qr-gate-${{ matrix.os }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: publish GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.tar.gz
+          generate_release_notes: true
