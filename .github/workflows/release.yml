@@ -38,12 +38,12 @@ jobs:
 
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: brew install opencv pkg-config cmake llvm
+        run: brew install opencv@4 pkg-config cmake llvm
 
       - name: Configure macOS paths
         if: runner.os == 'macOS'
         run: |
-          echo "PKG_CONFIG_PATH=$(brew --prefix opencv)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$(brew --prefix opencv@4)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig" >> "$GITHUB_ENV"
           echo "LIBCLANG_PATH=$(brew --prefix llvm)/lib" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable

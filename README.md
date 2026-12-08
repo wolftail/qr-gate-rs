@@ -64,7 +64,7 @@ N 个固定 worker 线程
 
 要求：
 
-- Rust 1.82+（开发测试使用 1.90）
+- Rust 1.88+（开发测试使用 1.90）
 - OpenCV 4.5+（只使用 `imgcodecs`、`imgproc` 做图片解码/缩放）
 - `pkg-config`、`clang` / `libclang`
 - `cmake`、`git`（构建 NCNN 依赖）
@@ -73,7 +73,9 @@ N 个固定 worker 线程
 ### macOS
 
 ```bash
-brew install opencv pkg-config cmake git
+brew install opencv@4 pkg-config cmake git
+
+export PKG_CONFIG_PATH="$(brew --prefix opencv@4)/lib/pkgconfig:$PKG_CONFIG_PATH"
 
 cd qr-gate-rs
 ./scripts/build_ncnn.sh
@@ -143,8 +145,8 @@ docker run --rm -p 18080:8080 --cpus=4 qr-gate-rust
 推送 `v*` tag 会触发 [release workflow](.github/workflows/release.yml)：
 
 ```bash
-git tag v0.1.9
-git push origin v0.1.9
+git tag v0.1.10
+git push origin v0.1.10
 ```
 
 工作流会在以下 runner 上构建 release 二进制：
@@ -161,7 +163,7 @@ git push origin v0.1.9
 也可以在 Actions 页面手动触发 `workflow_dispatch`；手动触发只上传 artifacts，不创建 Release。
 
 > Release 包里的二进制仍动态链接系统 OpenCV：Linux 需要安装 `libopencv`，macOS 需要
-> `brew install opencv`。NCNN 已经静态链接进二进制。
+> `brew install opencv@4`。NCNN 已经静态链接进二进制。
 
 ### 模型嵌入
 

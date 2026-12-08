@@ -60,15 +60,7 @@ impl Engine {
             let ncnn_threads = config.ncnn_threads;
             let handle = thread::Builder::new()
                 .name(format!("qr-detect-{index}"))
-                .spawn(move || {
-                    worker_loop(
-                        receiver,
-                        ready,
-                        threshold,
-                        target_area,
-                        ncnn_threads,
-                    )
-                })
+                .spawn(move || worker_loop(receiver, ready, threshold, target_area, ncnn_threads))
                 .context("spawn detector worker")?;
             handles.push(handle);
         }

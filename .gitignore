@@ -9,3 +9,5 @@ third_party/ncnn-install/
 /target-opencv
 qr-gate.pid
 qr-gate.log
+
+/target-new

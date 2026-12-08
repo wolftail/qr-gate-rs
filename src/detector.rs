@@ -1,12 +1,24 @@
 use std::fmt;
+use std::sync::Once;
 use std::time::Instant;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use opencv::core::{Mat, Scalar, ToInputArray};
 use opencv::imgcodecs;
 use opencv::prelude::*;
 
 use crate::ncnn_backend::NcnnDetector;
+
+static OPENCV_INIT: Once = Once::new();
+
+fn init_opencv() {
+    OPENCV_INIT.call_once(|| {
+        // These are process-global settings.  Doing them once avoids a race
+        // when several detector workers are created concurrently.
+        let _ = opencv::core::set_num_threads(1);
+        let _ = opencv::core::set_use_optimized(true);
+    });
+}
 
 const MAX_DECODED_PIXELS: u64 = 2_000_000;
 const MIN_DECODED_SIDE: u64 = 300;
@@ -53,10 +65,7 @@ pub struct Detector {
 
 impl Detector {
     pub fn new(threshold: f32, target_area: i32, ncnn_threads: i32) -> Result<Self> {
-        // OpenCV is still used for image decoding/resizing, not for inference.
-        // Keep its internal thread count at 1; workers provide the parallelism.
-        opencv::core::set_num_threads(1).context("configure OpenCV thread count")?;
-        opencv::core::set_use_optimized(true)?;
+        init_opencv();
 
         let mut detector = Self {
             ncnn: NcnnDetector::new(ncnn_threads)?,
@@ -366,7 +375,7 @@ pub(crate) fn deduplicate(boxes: Vec<BoxRect>) -> Vec<BoxRect> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     fn detector() -> Detector {
         Detector::new(0.5, 160_000, 1).expect("load detector")
     }

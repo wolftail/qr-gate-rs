@@ -15,9 +15,8 @@ fn main() {
     let lib_dir = if let Ok(dir) = env::var("NCNN_LIB_DIR") {
         PathBuf::from(dir)
     } else {
-        let root = env::var("NCNN_DIR").expect(
-            "set NCNN_DIR (or NCNN_LIB_DIR/NCNN_INCLUDE_DIR); run scripts/build_ncnn.sh",
-        );
+        let root = env::var("NCNN_DIR")
+            .expect("set NCNN_DIR (or NCNN_LIB_DIR/NCNN_INCLUDE_DIR); run scripts/build_ncnn.sh");
         PathBuf::from(root).join("lib")
     };
     assert!(
