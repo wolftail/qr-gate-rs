@@ -693,7 +693,6 @@ dependencies = [
  "anyhow",
  "bindgen",
  "encoding_rs",
- "libc",
 ]
 
 [[package]]
@@ -827,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "qr-gate"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "async-channel",

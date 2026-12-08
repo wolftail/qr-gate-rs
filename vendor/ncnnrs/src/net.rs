@@ -1,4 +1,3 @@
-use crate::datareader::DataReader;
 use crate::ncnn_bind::*;
 use crate::Extractor;
 use std::ffi::CString;
@@ -103,14 +102,6 @@ impl Net {
             anyhow::bail!("Error loading model from memory");
         }
         Ok(consumed)
-    }
-
-    pub fn load_model_datareader(&mut self, dr: &DataReader) -> anyhow::Result<()> {
-        if unsafe { ncnn_net_load_model_datareader(self.ptr, dr.ptr()) } != 0 {
-            anyhow::bail!("Error loading model from datareader");
-        } else {
-            Ok(())
-        }
     }
 
     pub fn create_extractor(&self) -> Extractor<'_> {

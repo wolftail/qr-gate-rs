@@ -7,14 +7,12 @@ mod ncnn_bind {
 }
 
 mod allocator;
-mod datareader;
 mod extractor;
 mod mat;
 mod net;
 mod option;
 
 pub use allocator::*;
-pub use datareader::*;
 pub use extractor::*;
 pub use mat::*;
 pub use net::*;
