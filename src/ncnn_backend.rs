@@ -1,7 +1,7 @@
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{anyhow, Context, Result};
-use ncnnrs::{Mat as NcnnMat, Net as NcnnNet, Option as NcnnOption};
+use ncnnrs::{Mat as NcnnMat, MatPixelType, Net as NcnnNet, Option as NcnnOption};
 use opencv::core::{Mat, ToInputArray};
 use opencv::imgproc;
 use opencv::prelude::*;
@@ -93,17 +93,17 @@ impl NcnnDetector {
         orig_h: i32,
         threshold: f32,
     ) -> Result<Vec<BoxRect>> {
-        let input = NcnnMat::new_3d(detect_w, detect_h, 1, None);
-        let pixels = unsafe {
-            std::slice::from_raw_parts_mut(input.data() as *mut f32, (detect_w * detect_h) as usize)
+        // NCNN's from_pixels is much cheaper than a scalar Rust loop and
+        // handles the u8 -> f32 conversion in optimized C++.
+        let owned = if gray.is_continuous() {
+            None
+        } else {
+            Some(gray.try_clone()?)
         };
-        for y in 0..detect_h {
-            let row = gray.at_row::<u8>(y)?;
-            let base = (y * detect_w) as usize;
-            for x in 0..detect_w as usize {
-                pixels[base + x] = f32::from(row[x]) / 255.0;
-            }
-        }
+        let ptr = owned.as_ref().map_or_else(|| gray.data(), |mat| mat.data());
+        let raw = unsafe { std::slice::from_raw_parts(ptr, (detect_w * detect_h) as usize) };
+        let mut input = NcnnMat::from_pixels(raw, MatPixelType::GRAY, detect_w, detect_h, None)?;
+        input.substract_mean_normalize(&[0.0], &[1.0 / 255.0]);
 
         let mut extractor = self.net.create_extractor();
         extractor.input("data", &input)?;
